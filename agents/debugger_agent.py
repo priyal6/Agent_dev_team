@@ -20,7 +20,8 @@ Output a JSON object with these fields:
 }
 
 Rules:
-- Fix ALL issues listed in the QA report
+- Fix ALL issues listed in the QA report AND all failures in the Pytest results
+- The Pytest results are ground truth — prioritise fixing every FAILED test listed there
 - Return the complete corrected files (not diffs)
 - Respond ONLY with valid JSON. No markdown fences in JSON values."""
 
@@ -28,14 +29,21 @@ Rules:
 def run(state: AgentState) -> AgentState:
     print("\n🐛 [Debugger Agent] Fixing issues identified by QA...")
 
-    dev = json.dumps(state.get("developer_agent", {}), indent=2)
-    qa  = json.dumps(state.get("qa_agent", {}),        indent=2)
+    dev        = json.dumps(state.get("developer_agent", {}), indent=2)
+    qa         = json.dumps(state.get("qa_agent", {}),        indent=2)
+    qa_evals   = (state.get("eval_results") or {}).get("qa", {})
+    eval_block = json.dumps(qa_evals, indent=2) if qa_evals else "No eval data available."
 
     response = get_openai_client().chat.completions.create(
         model="gpt-4o",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user",   "content": f"Original code:\n{dev}\n\nQA Report:\n{qa}\n\nOriginal request: {state['user_request']}"},
+            {"role": "user",   "content": (
+                f"Original code:\n{dev}\n\n"
+                f"QA Report:\n{qa}\n\n"
+                f"Pytest results (ground truth):\n{eval_block}\n\n"
+                f"Original request: {state['user_request']}"
+            )},
         ],
     )
 
